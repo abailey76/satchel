@@ -8,6 +8,8 @@
     satchel identify                match unmanaged folders to catalogue entries
     satchel backup                  back up the WTF folder
     satchel installs                list detected WoW installations
+    satchel check-connection        test that each enabled source can be reached securely
+    satchel report                  print an error report to paste into a bug report
     satchel netlog                  (with any command) print every request made
 """
 
@@ -18,6 +20,7 @@ import sys
 from pathlib import Path
 
 from .config import SettingsStore
+from .errors import build_report, log_exception, log_file, new_issue_url, setup_logging
 from .installs import Installation, detect_installations, installation_from_path
 from .manager import Manager
 
@@ -51,6 +54,36 @@ def _resolve_spec(mgr: Manager, spec: str):
     sys.exit(f"Couldn't find an addon matching '{spec}'.")
 
 
+# One small, cheap address per source. GitHub's rate_limit endpoint doesn't count
+# against the hourly limit.
+CHECK_URLS = {
+    "tukui": "https://api.tukui.org/v1/addons",
+    "wowi": "https://api.mmoui.com/v3/game/WOW/filedetails/7032.json",
+    "github": "https://api.github.com/rate_limit",
+}
+
+
+def _check_connection(mgr: Manager) -> int:
+    """Exit code 0 = all reachable, 1 = some failed, 2 = a certificate couldn't be verified."""
+    import ssl
+    failed = cert_failed = 0
+    for sid in mgr.sources:
+        url = CHECK_URLS.get(sid)
+        if not url:
+            continue
+        try:
+            resp = mgr.http.request(url)
+            ok = resp.status == 200
+            detail = "OK" if ok else f"HTTP {resp.status}"
+        except Exception as e:
+            ok, detail = False, str(e)
+            cause = getattr(e.__cause__, "reason", e.__cause__)
+            cert_failed += isinstance(cause, ssl.SSLCertVerificationError)
+        failed += not ok
+        print(f"{'OK  ' if ok else 'FAIL'} {sid:7} {detail if not ok else url}")
+    return 2 if cert_failed else 1 if failed else 0
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="satchel", description="Private WoW addon manager")
     ap.add_argument("--wow", help="path to a WoW game folder such as .../World of Warcraft/_retail_")
@@ -58,6 +91,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--netlog", action="store_true", help="print every network request at the end")
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("installs")
+    sub.add_parser("check-connection")
+    sub.add_parser("report")
     sub.add_parser("list")
     p = sub.add_parser("search"); p.add_argument("words", nargs="+")
     p = sub.add_parser("install"); p.add_argument("spec")
@@ -66,6 +101,7 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("identify"); p.add_argument("--adopt", action="store_true")
     sub.add_parser("backup")
     args = ap.parse_args(argv)
+    setup_logging()
 
     store = SettingsStore()
     if args.offline:
@@ -74,6 +110,14 @@ def main(argv: list[str] | None = None) -> int:
     progress = lambda msg, frac: print(f"  {msg}", file=sys.stderr) if frac in (-1, 0.0, 1.0) else None
 
     try:
+        if args.cmd == "check-connection":
+            return _check_connection(mgr)
+        if args.cmd == "report":
+            print(build_report({"Command line": "yes",
+                                "Sources": ", ".join(mgr.sources) or "none",
+                                "Offline mode": str(store.settings.offline_mode)}))
+            print(f"Paste this into a bug report: {new_issue_url()}", file=sys.stderr)
+            return 0
         if args.cmd == "installs":
             for i in detect_installations():
                 print(f"{i.flavor.label:24} {i.path}")
@@ -122,6 +166,13 @@ def main(argv: list[str] | None = None) -> int:
         elif args.cmd == "backup":
             out = mgr.backup_wtf(inst)
             print(out or "No WTF folder to back up.")
+    except SystemExit:
+        raise
+    except Exception as e:
+        log_exception(f"Command '{args.cmd}' failed", e)
+        print(f"Error: {e}\n\nDetails were saved to {log_file()}.\n"
+              "Run 'satchel report' to get a report you can paste into a bug report.", file=sys.stderr)
+        return 1
     finally:
         if args.netlog:
             print("\nNetwork requests this run:", file=sys.stderr)

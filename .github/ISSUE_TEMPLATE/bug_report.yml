@@ -86,12 +86,13 @@ body:
       label: What did you expect to happen?
 
   - type: textarea
-    id: netlog
+    id: report
     attributes:
-      label: Privacy & network log (optional)
+      label: Error report
       description: |
-        Open the Privacy & network page and copy the relevant rows. It only lists addon-site
-        addresses, so it's safe to share, and it often shows what went wrong.
+        In Satchel, click **Copy error report** in the error message, or **Report a problem** at the
+        bottom of the sidebar, then paste it here. Your username and home folder are already
+        removed. On the command line, `satchel report` prints the same report.
       render: text
 
   - type: checkboxes
@@ -99,6 +100,6 @@ body:
     attributes:
       label: Before submitting
       options:
-        - label: I removed personal details such as my computer username from paths.
+        - label: I checked that nothing personal is left in what I pasted (Satchel removes your username and home folder, but please look).
           required: true
         - label: I checked the open issues and didn't find this problem already reported.

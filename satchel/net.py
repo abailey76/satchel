@@ -24,6 +24,7 @@ from typing import Any, Callable
 from urllib.parse import urlsplit
 
 from . import APP_NAME, __version__
+from .errors import log
 
 ALLOWED_HOST_SUFFIXES = (
     "tukui.org",                # Tukui / ElvUI API and downloads
@@ -45,6 +46,36 @@ class NetworkBlocked(Exception):
 
 class NetworkError(Exception):
     pass
+
+
+def make_ssl_context() -> ssl.SSLContext:
+    """Verify HTTPS certificates against the operating system's own trust store.
+
+    A packaged Python app can't rely on Python's default certificate location: on macOS it
+    points into a python.org install that most Macs don't have, so every connection would
+    fail. truststore asks macOS (Keychain) or Windows (certificate store) instead, the same
+    way a browser does. Falls back to certifi, then to Python's default, when running from
+    source without those packages.
+    """
+    try:
+        import truststore
+        return truststore.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    except ImportError:
+        pass
+    try:
+        import certifi
+        return ssl.create_default_context(cafile=certifi.where())
+    except ImportError:
+        return ssl.create_default_context()
+
+
+def _describe(url: str, e: BaseException) -> str:
+    host = urlsplit(url).hostname
+    reason = getattr(e, "reason", e)
+    if isinstance(reason, ssl.SSLCertVerificationError):
+        return (f"Couldn't verify the secure connection to {host} ({reason.verify_message}). "
+                "If you're on a work or school network, it may be inspecting secure traffic.")
+    return f"Could not reach {host}: {reason}"
 
 
 @dataclass
@@ -89,7 +120,7 @@ class Http:
         self._is_offline = is_offline
         self.log: deque[LogEntry] = deque(maxlen=500)
         self._lock = threading.Lock()
-        ctx = ssl.create_default_context()
+        ctx = make_ssl_context()
         # No cookie processor is installed, so cookies are never stored or sent.
         self._opener = urllib.request.build_opener(
             _AllowlistRedirect(), urllib.request.HTTPSHandler(context=ctx)
@@ -98,6 +129,8 @@ class Http:
     def _record(self, method: str, url: str, status: str, size: int) -> None:
         with self._lock:
             self.log.append(LogEntry(time.time(), method, url, status, size))
+        if not (status[:1] in "23" or status.startswith("not modified")):
+            log.warning("Request %s: %s", status, url)
 
     def _check(self, url: str) -> None:
         if self._is_offline():
@@ -116,8 +149,8 @@ class Http:
             self._record("GET", url, f"HTTP {e.code}", 0)
             raise NetworkError(f"HTTP {e.code} from {urlsplit(url).hostname}") from e
         except (urllib.error.URLError, TimeoutError, OSError) as e:
-            self._record("GET", url, f"error: {e}", 0)
-            raise NetworkError(f"Could not reach {urlsplit(url).hostname}: {e}") from e
+            self._record("GET", url, f"error: {getattr(e, 'reason', e)}", 0)
+            raise NetworkError(_describe(url, e)) from e
 
     def request(self, url: str, headers: dict[str, str] | None = None, max_bytes: int = MAX_JSON_BYTES) -> Response:
         """GET that returns error statuses (304, 403, 404…) to the caller instead of raising."""
@@ -130,8 +163,8 @@ class Http:
             self._record("GET", url, "not modified (cached)" if e.code == 304 else f"HTTP {e.code}", len(body))
             return Response(e.code, {k.lower(): v for k, v in e.headers.items()}, body)
         except (urllib.error.URLError, TimeoutError, OSError) as e:
-            self._record("GET", url, f"error: {e}", 0)
-            raise NetworkError(f"Could not reach {urlsplit(url).hostname}: {e}") from e
+            self._record("GET", url, f"error: {getattr(e, 'reason', e)}", 0)
+            raise NetworkError(_describe(url, e)) from e
         with resp:
             data = resp.read(max_bytes + 1)
             status = int(getattr(resp, "status", 200))

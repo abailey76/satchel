@@ -8,7 +8,6 @@ import subprocess
 import sys
 import threading
 import time
-import traceback
 import webbrowser
 from pathlib import Path
 from tkinter import filedialog, messagebox, simpledialog
@@ -17,6 +16,8 @@ from tkinter import ttk
 
 from .. import APP_NAME, __version__
 from ..config import SettingsStore
+from ..errors import (build_report, log, log_dir, log_exception, new_issue_url, save_report,
+                      setup_logging)
 from ..flavors import Flavor
 from ..installs import Installation, detect_installations, installation_from_path
 from ..manager import InstalledRow, Manager
@@ -89,9 +90,9 @@ class App(tk.Tk):
             try:
                 result = fn(progress)
                 self._events.put(("done", on_done, result, None))
-            except Exception as e:  # surfaced to the user, never sent anywhere
-                traceback.print_exc()
-                self._events.put(("done", None, None, e))
+            except Exception as e:  # logged locally and shown to the user, never sent anywhere
+                log_exception(label.rstrip("…"), e)
+                self._events.put(("done", None, None, (label.rstrip("…"), e)))
 
         threading.Thread(target=worker, daemon=True).start()
 
@@ -106,7 +107,8 @@ class App(tk.Tk):
                     self._busy = max(0, self._busy - 1)
                     if err is not None:
                         self._set_status("Error", 0)
-                        messagebox.showerror(APP_NAME, str(err), parent=self)
+                        what, exc = err
+                        self.show_error(f"{what} didn't work.", str(exc))
                     else:
                         if self._busy == 0:
                             self._set_status("Ready", 0)
@@ -169,6 +171,7 @@ class App(tk.Tk):
         self.offline_var = tk.BooleanVar(value=self.store.settings.offline_mode)
         ttk.Checkbutton(foot, text="Offline mode", variable=self.offline_var, style="Sidebar.TCheckbutton",
                         command=self._toggle_offline).pack(anchor="w")
+        self._side_link(foot, "Report a problem", self.open_report).pack(anchor="w", pady=(10, 0))
         tk.Label(foot, text=f"Version {__version__}\nNo ads, no tracking", bg=T.INK, fg=T.INK_MUTED,
                  font=self.fonts.small, justify="left").pack(anchor="w", pady=(8, 0))
 
@@ -447,8 +450,8 @@ class App(tk.Tk):
             self.updates = updates
             self._reload_installed()
             if self.mgr.update_errors and not quiet:
-                messagebox.showwarning(APP_NAME, "Some sources couldn't be checked:\n\n" + "\n".join(
-                    f"• {SOURCE_LABELS.get(k, k)}: {v}" for k, v in self.mgr.update_errors.items()), parent=self)
+                self.show_error("Some sources couldn't be checked for updates.", "\n".join(
+                    f"{SOURCE_LABELS.get(k, k)}: {v}" for k, v in self.mgr.update_errors.items()))
             if not quiet:
                 self._set_status(f"{len(updates)} update{'s' if len(updates) != 1 else ''} available"
                                  if updates else "Everything is up to date", 0)
@@ -464,8 +467,8 @@ class App(tk.Tk):
                 self.updates.pop(k, None)
             self._reload_installed()
             if failures:
-                messagebox.showwarning(APP_NAME, "Some updates failed:\n\n" +
-                                       "\n".join(f"• {n}: {e}" for n, e in failures), parent=self)
+                self.show_error("Some updates failed. The other addons were updated.",
+                                "\n".join(f"{n}: {e}" for n, e in failures))
             else:
                 self._set_status(f"Updated {len(updates)} addon{'s' if len(updates) != 1 else ''}", 1)
         self.run_bg("Updating…", lambda p: self.mgr.update_all(inst, updates, p), done)
@@ -775,8 +778,14 @@ class App(tk.Tk):
     def _refresh_catalog(self, force: bool = False) -> None:
         def done(_):
             self._search()
-            if self.mgr.catalog.errors:
-                self._set_status("Couldn't refresh: " + "; ".join(self.mgr.catalog.errors.values()), 0)
+            errors = self.mgr.catalog.errors
+            if errors:
+                names = ", ".join(SOURCE_LABELS.get(k, k) for k in errors)
+                self._set_status(f"Couldn't refresh {names}", 0)
+                if force:   # the user clicked Refresh, so show the whole message
+                    self.show_error("Some addon lists couldn't be refreshed. Satchel keeps using the last "
+                                    "copy it downloaded.", "\n".join(
+                                        f"{SOURCE_LABELS.get(k, k)}: {v}" for k, v in errors.items()))
         self.run_bg("Downloading addon lists…", lambda p: self.mgr.catalog.refresh(force), done)
 
     # ----------------------------------------------------------------- backups
@@ -970,6 +979,42 @@ class App(tk.Tk):
         self._render_backups()
         self._search()
 
+    # ------------------------------------------------------------ error reporting
+    def report_callback_exception(self, exc, val, tb) -> None:
+        """Called by Tk when code behind a button or menu raises. Log it and tell the user."""
+        log_exception("Unexpected error in the window", val.with_traceback(tb))
+        self.show_error("Something unexpected went wrong.", f"{exc.__name__}: {val}")
+
+    def report_context(self) -> dict[str, str]:
+        s = self.store.settings
+        ctx = {
+            "Game": f"{self.inst.flavor.label} ({self.inst.product})" if self.inst else "none selected",
+            "Sources": ", ".join(self.mgr.sources) or "none",
+            "Offline mode": "on" if s.offline_mode else "off",
+            "Managed addons": str(sum(1 for r in self.rows if r.managed)),
+        }
+        for sid in self.mgr.sources:
+            t = self.mgr.catalog.fetched_at.get(sid)
+            ctx[f"{SOURCE_LABELS.get(sid, sid)} list"] = (
+                f"refresh failed: {self.mgr.catalog.errors[sid]}" if sid in self.mgr.catalog.errors
+                else f"{int((time.time() - t) / 3600)}h old" if t else "not downloaded")
+        return ctx
+
+    def make_report(self, error: str = "") -> str:
+        return build_report(self.report_context(), error, list(self.mgr.http.log))
+
+    def show_error(self, headline: str, details: str) -> None:
+        log.warning("%s %s", headline, details)
+        ErrorDialog(self, headline, details)
+
+    def open_report(self) -> None:
+        ReportDialog(self, self.make_report())
+
+    def copy_to_clipboard(self, text: str) -> None:
+        self.clipboard_clear()
+        self.clipboard_append(text)
+        self.update()
+
     def _game_label(self, inst: Installation) -> str:
         same = [i for i in self.installs if i.flavor == inst.flavor]
         if len(same) == 1:
@@ -1092,7 +1137,129 @@ class IdentifyDialog(tk.Toplevel):
         on_ok(chosen)
 
 
+def center_over(win: tk.Toplevel, parent: tk.Misc) -> None:
+    """Place a dialog in the middle of the main window."""
+    win.update_idletasks()
+    w, h = win.winfo_reqwidth(), win.winfo_reqheight()
+    if win.winfo_width() > 1:
+        w, h = max(w, win.winfo_width()), max(h, win.winfo_height())
+    x = parent.winfo_rootx() + (parent.winfo_width() - w) // 2
+    y = parent.winfo_rooty() + (parent.winfo_height() - h) // 3
+    win.geometry(f"+{max(0, x)}+{max(0, y)}")
+
+
+class ErrorDialog(tk.Toplevel):
+    """Shows what went wrong, and lets the user copy a report or open the bug-report form."""
+
+    def __init__(self, app: App, headline: str, details: str) -> None:
+        super().__init__(app)
+        self.app, self.details = app, details
+        self.title(APP_NAME)
+        self.configure(background=T.PAGE)
+        self.transient(app)
+        self.resizable(False, False)
+        body = ttk.Frame(self, padding=(24, 20, 24, 8))
+        body.pack(fill="both", expand=True)
+        ttk.Label(body, text=headline, style="Section.TLabel", wraplength=480, justify="left").pack(anchor="w")
+        box = tk.Text(body, height=min(10, details.count("\n") + 3), width=64, wrap="word", relief="flat",
+                      background=T.SURFACE, foreground=T.TEXT, font=app.fonts.body, padx=10, pady=8,
+                      highlightthickness=1, highlightbackground=T.LINE)
+        box.insert("1.0", details)
+        box.configure(state="disabled")
+        box.pack(fill="x", pady=(10, 8))
+        ttk.Label(body, style="Muted.TLabel", wraplength=480, justify="left", text=(
+            "If this keeps happening, report it. The report includes this message and Satchel's recent "
+            "log, with your username and home folder removed. Nothing is sent automatically.")).pack(anchor="w")
+        self.feedback = ttk.Label(body, style="Muted.TLabel")
+        self.feedback.pack(anchor="w", pady=(6, 0))
+        btns = ttk.Frame(self, padding=(24, 8, 24, 20))
+        btns.pack(fill="x")
+        ttk.Button(btns, text="Close", style="Accent.TButton", command=self.destroy).pack(side="right")
+        ttk.Button(btns, text="Report on GitHub", command=self._report).pack(side="right", padx=(0, 8))
+        ttk.Button(btns, text="Copy error report", command=self._copy).pack(side="right", padx=(0, 8))
+        self.bind("<Escape>", lambda e: self.destroy())
+        center_over(self, app)
+        self.after_idle(self._grab)
+
+    def _grab(self) -> None:
+        try:
+            self.grab_set()   # keep focus here until closed
+        except tk.TclError:
+            pass              # window not shown yet (e.g. the app is minimised)
+
+    def _copy(self) -> None:
+        self.app.copy_to_clipboard(self.app.make_report(self.details))
+        self.feedback.configure(text="Report copied. Paste it wherever you're asking for help.")
+
+    def _report(self) -> None:
+        self.app.copy_to_clipboard(self.app.make_report(self.details))
+        webbrowser.open(new_issue_url())
+        self.feedback.configure(text="Report copied. In the form that opened, paste it into "
+                                     "\u201cError report\u201d.")
+
+
+class ReportDialog(tk.Toplevel):
+    """Shows the full report before it's copied or saved, so nothing is shared unseen."""
+
+    def __init__(self, app: App, report: str) -> None:
+        super().__init__(app)
+        self.app, self.report = app, report
+        self.title(f"{APP_NAME}: report a problem")
+        self.configure(background=T.PAGE)
+        self.transient(app)
+        self.geometry("760x560")
+        body = ttk.Frame(self, padding=(24, 20, 24, 8))
+        body.pack(fill="both", expand=True)
+        ttk.Label(body, text="Report a problem", style="Title.TLabel").pack(anchor="w")
+        ttk.Label(body, style="Muted.TLabel", wraplength=700, justify="left", text=(
+            "This is everything the report contains: your system, Satchel's settings summary, recent "
+            "network requests and its recent log. Your username and home folder are replaced with "
+            "<user> and ~. Nothing is sent: copy it, open the bug-report form, and paste it there."
+        )).pack(anchor="w", pady=(2, 12))
+        border = tk.Frame(body, bg=T.LINE)
+        border.pack(fill="both", expand=True)
+        text = tk.Text(border, wrap="none", relief="flat", background=T.SURFACE, foreground=T.TEXT,
+                       font=("Menlo" if sys.platform == "darwin" else "Consolas" if sys.platform == "win32"
+                             else "TkFixedFont", 10), padx=10, pady=8)
+        sb = ttk.Scrollbar(border, orient="vertical", command=text.yview)
+        text.configure(yscrollcommand=sb.set)
+        sb.pack(side="right", fill="y", padx=(0, 1), pady=1)
+        text.pack(side="left", fill="both", expand=True, padx=(1, 0), pady=1)
+        text.insert("1.0", report)
+        text.configure(state="disabled")
+        self.feedback = ttk.Label(body, style="Muted.TLabel")
+        self.feedback.pack(anchor="w", pady=(8, 0))
+        btns = ttk.Frame(self, padding=(24, 8, 24, 20))
+        btns.pack(fill="x")
+        ttk.Button(btns, text="Open log folder", style="Link.TButton",
+                   command=lambda: open_path(log_dir())).pack(side="left")
+        ttk.Button(btns, text="Close", command=self.destroy).pack(side="right")
+        ttk.Button(btns, text="Open bug-report form", style="Accent.TButton",
+                   command=self._open_form).pack(side="right", padx=(0, 8))
+        ttk.Button(btns, text="Save as file", command=self._save).pack(side="right", padx=(0, 8))
+        ttk.Button(btns, text="Copy report", command=self._copy).pack(side="right", padx=(0, 8))
+        self.bind("<Escape>", lambda e: self.destroy())
+        center_over(self, app)
+
+    def _copy(self) -> None:
+        self.app.copy_to_clipboard(self.report)
+        self.feedback.configure(text="Report copied.")
+
+    def _save(self) -> None:
+        dest = filedialog.askdirectory(title="Choose where to save the report", parent=self)
+        if dest:
+            path = save_report(self.report, Path(dest))
+            self.feedback.configure(text=f"Saved as {path.name}.")
+
+    def _open_form(self) -> None:
+        self.app.copy_to_clipboard(self.report)
+        webbrowser.open(new_issue_url())
+        self.feedback.configure(text="Report copied. In the form that opened, paste it into "
+                                     "\u201cError report\u201d.")
+
+
 def main() -> None:
+    setup_logging()
     if sys.platform == "win32":
         try:  # crisp text on high-DPI Windows displays
             import ctypes

@@ -345,3 +345,28 @@ def test_parses_real_responses(tmp_path):
     assert host_allowed(fresh["11190"].download_url)
     assert fresh["11190"].folders == ["Bartender4"]      # merged from the list entry
     assert "[B]" not in fresh["11190"].summary
+
+
+def test_ssl_context_prefers_system_trust_store(monkeypatch):
+    import ssl
+    import sys
+    import types
+    from satchel import net
+    made = {}
+
+    class FakeCtx(ssl.SSLContext):
+        pass
+
+    fake = types.SimpleNamespace(SSLContext=lambda proto: made.setdefault("ctx", FakeCtx(proto)))
+    monkeypatch.setitem(sys.modules, "truststore", fake)
+    assert net.make_ssl_context() is made["ctx"]
+
+
+def test_certificate_failure_message():
+    import ssl
+    import urllib.error
+    from satchel.net import _describe
+    err = ssl.SSLCertVerificationError("certificate verify failed")
+    err.verify_message = "unable to get local issuer certificate"
+    msg = _describe("https://api.tukui.org/v1/addons", urllib.error.URLError(err))
+    assert "Couldn't verify the secure connection to api.tukui.org" in msg

@@ -16,6 +16,7 @@ from typing import Callable
 
 from .catalog import Catalog
 from .config import SettingsStore
+from .errors import log, log_exception
 from .flavors import Flavor
 from .installs import Installation
 from .net import Http
@@ -183,11 +184,13 @@ class Manager:
                 fresh = self.sources[sid].resolve(ids, self.catalog.addons, inst.flavor)
             except Exception as e:   # one source failing shouldn't hide updates from the others
                 self.update_errors[sid] = str(e)
+                log_exception(f"Update check failed for {sid}", e)
                 continue
             for rid, remote in fresh.items():
                 rec = managed.get(f"{sid}:{rid}")
                 if rec and remote.version and remote.version.strip() != rec.version.strip():
                     updates[rec.key] = remote
+        log.info("Update check for %s: %d update(s)", inst.flavor.label, len(updates))
         return updates
 
     def set_pinned(self, inst: Installation, key: str, pinned: bool) -> None:
@@ -264,6 +267,7 @@ class Manager:
                            folders=sorted(top), author=addon.author, web_url=addon.web_url,
                            remote_updated=addon.updated, pinned=previous.pinned if previous else False)
         self.state.put(inst.path, rec)
+        log.info("Installed %s %s from %s into %s", addon.name, addon.version, addon.source, inst.flavor.label)
         progress(f"Installed {addon.name} {addon.version}", 1.0)
         return rec
 
@@ -275,12 +279,14 @@ class Manager:
             try:
                 self.backup_wtf(inst)
             except OSError as e:
+                log_exception("WTF backup before update failed", e)
                 return [("WTF backup", f"{e} — no addons were updated")]
         failures = []
         for remote in updates.values():
             try:
                 self.install(inst, remote, progress)
             except Exception as e:
+                log_exception(f"Updating {remote.name} failed", e)
                 failures.append((remote.name, str(e)))
         return failures
 
@@ -298,6 +304,7 @@ class Manager:
                 _rmtree(p)
         if row.managed:
             self.state.remove(inst.path, row.managed.key)
+        log.info("Removed %s from %s", row.name, inst.flavor.label)
 
     def release(self, inst: Installation, key: str) -> None:
         """Stop managing an addon but leave its files in place."""
@@ -346,6 +353,7 @@ class Manager:
             for f in top:
                 shutil.move(str(Path(tmp) / f), str(inst.addons_dir / f))
         latest.unlink()  # consumed
+        log.info("Rolled back %s in %s", key, inst.flavor.label)
         tocs = scan_addons_dir(inst.addons_dir, inst.flavor)
         version = next((tocs[f].version for f in top if f in tocs and tocs[f].version), "previous")
         if rec:

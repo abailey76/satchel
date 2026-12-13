@@ -12,6 +12,7 @@ import time
 from pathlib import Path
 
 from .flavors import Flavor, current_flavors, current_line, flavor_for_version, parse_version
+from .errors import log
 from .paths import cache_dir
 from .sources import RemoteAddon, Source
 
@@ -96,7 +97,9 @@ class Catalog:
                 items = src.fetch_catalog()
             except Exception as e:  # keep the old cache if the refresh fails
                 self.errors[sid] = str(e)
+                log.warning("Couldn't refresh the %s addon list: %s", sid, e)
                 continue
+            log.info("Refreshed the %s addon list (%d addons)", sid, len(items))
             self.errors.pop(sid, None)
             now = time.time()
             tmp = self._file(sid).with_suffix(".tmp")

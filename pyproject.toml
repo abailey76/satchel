@@ -4,12 +4,13 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "satchel-wow"
-version = "0.9.0"
+version = "0.9.1"
 description = "A private, ad-free World of Warcraft addon manager (Tukui + WoWInterface)"
 readme = "README.md"
 license = { text = "MIT" }
 requires-python = ">=3.10"
-dependencies = []   # standard library only
+# truststore makes HTTPS use the operating system's certificates (see satchel/net.py).
+dependencies = ["truststore>=0.10"]
 
 [project.optional-dependencies]
 dev = ["pytest", "pyinstaller"]

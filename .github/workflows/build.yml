@@ -51,6 +51,18 @@ jobs:
       - name: Build
         shell: cmd
         run: packaging\build_windows.bat
+      - name: Check the app can verify secure connections
+        # Exit code 2 means a certificate couldn't be verified; 1 (a site is down) is tolerated.
+        shell: pwsh
+        env:
+          SATCHEL_HOME: ${{ runner.temp }}\satchel-home
+          SSL_CERT_FILE: C:\nonexistent\cert.pem
+          SSL_CERT_DIR: C:\nonexistent
+        run: |
+          $p = Start-Process -FilePath dist\Satchel.exe -ArgumentList 'check-connection' -Wait -PassThru -NoNewWindow
+          Write-Host "check-connection exit code: $($p.ExitCode)"
+          if ($p.ExitCode -eq 2) { Write-Error "The built app can't verify HTTPS certificates."; exit 1 }
+          exit 0
       - name: Name the file
         shell: bash
         run: mv dist/Satchel.exe dist/Satchel-windows-x64.exe
@@ -70,6 +82,18 @@ jobs:
           python-version: "3.12"
       - name: Build
         run: sh packaging/build_macos.sh
+      - name: Check the app can verify secure connections
+        # Pointing Python's usual certificate locations at nothing simulates a Mac without a
+        # python.org install. Exit code 2 means a certificate couldn't be verified.
+        env:
+          SATCHEL_HOME: ${{ runner.temp }}/satchel-home
+          SSL_CERT_FILE: /nonexistent/cert.pem
+          SSL_CERT_DIR: /nonexistent
+        run: |
+          code=0
+          dist/Satchel.app/Contents/MacOS/Satchel check-connection || code=$?
+          echo "check-connection exit code: $code"
+          if [ "$code" -eq 2 ]; then echo "::error::The built app can't verify HTTPS certificates."; exit 1; fi
       - name: Zip the app
         # ditto keeps the app bundle's symlinks and attributes intact, which plain zip can break.
         run: |

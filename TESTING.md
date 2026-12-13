@@ -41,23 +41,34 @@ Spend as long as you like. Even one item is useful.
    folder is renamed, not deleted.
 7. **Privacy.** Open **Privacy & network**. Does every request listed there make sense for what you
    did?
+8. **Reporting.** Click **Report a problem** in the sidebar. Is anything in the report something
+   you wouldn't want to share?
 
 Note anything confusing too, not just things that break.
 
 ## Reporting a problem
 
-Open the repository's **Issues** tab, click **New issue** and choose **Bug report**. The form asks
-for the details that help most.
+1. **Get the report.** When Satchel shows an error, click **Copy error report**. For anything
+   else, click **Report a problem** at the bottom of the sidebar, check what it contains, and
+   click **Copy report**.
+2. **Open a bug report.** Click **Report on GitHub** (or **Open bug-report form**), or go to the
+   repository's **Issues** tab, click **New issue** and choose **Bug report**.
+3. **Paste the report** into the **Error report** box and fill in what you were doing.
 
-- **Remove personal details** before posting. File paths can contain your computer username, for
-  example `C:\Users\YourName\...`.
-- The **Privacy & network** log only lists addon-site addresses, so it's safe to paste, and it
-  often explains the problem.
-- If Satchel shows an error message, copy its exact wording.
+The report contains Satchel's version, your operating system, a summary of its settings, recent
+network requests and its recent log. Your username and home folder are already removed, but bug
+reports are public, so look over what you paste.
 
-Where Satchel keeps its own files, if you need to reset it:
+**If addon lists won't refresh or updates fail to download,** run the connection check and include
+its output:
+
+- Mac: in Terminal, run `/Applications/Satchel.app/Contents/MacOS/Satchel check-connection`
+- Windows: the app has no console, so just include the error report.
+
+Where Satchel keeps its own files, if you need to reset it or find the log:
 
 - Windows: `%APPDATA%\Satchel`
 - macOS: `~/Library/Application Support/Satchel`
 
-Deleting that folder resets Satchel. It doesn't touch your addons or your WTF folder.
+The log is in the `logs` folder there. Deleting the whole folder resets Satchel; it doesn't touch
+your addons or your WTF folder.
