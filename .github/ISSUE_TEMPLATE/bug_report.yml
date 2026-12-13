@@ -1,0 +1,104 @@
+name: Bug report
+description: Something in Satchel didn't work or behaved unexpectedly.
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to report this. If you haven't yet, skim TESTING.md in this
+        repository for install help and what to try. Please remove personal details before posting:
+        file paths can contain your computer username (for example `C:\Users\YourName\...`).
+
+  - type: input
+    id: version
+    attributes:
+      label: Satchel version
+      description: Shown at the bottom of the sidebar, for example 0.9.0.
+      placeholder: "0.9.0"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system
+      options:
+        - Windows 11
+        - Windows 10
+        - macOS 15 (Sequoia) or later
+        - macOS 14 (Sonoma) or earlier
+        - Other (please say below)
+    validations:
+      required: true
+
+  - type: dropdown
+    id: game
+    attributes:
+      label: Game version
+      description: Which game was selected in Satchel when this happened?
+      multiple: true
+      options:
+        - Retail
+        - Classic (progression)
+        - Classic Era
+        - Anniversary
+        - WoW Forever
+        - Titan Reforged
+        - Not related to a game version
+    validations:
+      required: true
+
+  - type: dropdown
+    id: source
+    attributes:
+      label: Addon source involved
+      multiple: true
+      options:
+        - Tukui
+        - WoWInterface
+        - GitHub
+        - None or not sure
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: What were you doing?
+      description: The steps that led to the problem, in order.
+      placeholder: |
+        1. Selected Classic Era
+        2. Clicked Check for updates
+        3. Clicked Update all
+    validations:
+      required: true
+
+  - type: textarea
+    id: actual
+    attributes:
+      label: What happened?
+      description: Include any error message exactly as Satchel showed it.
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect to happen?
+
+  - type: textarea
+    id: netlog
+    attributes:
+      label: Privacy & network log (optional)
+      description: |
+        Open the Privacy & network page and copy the relevant rows. It only lists addon-site
+        addresses, so it's safe to share, and it often shows what went wrong.
+      render: text
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before submitting
+      options:
+        - label: I removed personal details such as my computer username from paths.
+          required: true
+        - label: I checked the open issues and didn't find this problem already reported.

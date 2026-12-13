@@ -1,0 +1,28 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "satchel-wow"
+version = "0.9.0"
+description = "A private, ad-free World of Warcraft addon manager (Tukui + WoWInterface)"
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.10"
+dependencies = []   # standard library only
+
+[project.optional-dependencies]
+dev = ["pytest", "pyinstaller"]
+
+[project.scripts]
+satchel = "satchel.cli:main"
+
+[project.gui-scripts]
+satchel-gui = "satchel.gui.app:main"
+
+[tool.setuptools.packages.find]
+include = ["satchel*"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
