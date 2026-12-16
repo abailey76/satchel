@@ -23,7 +23,10 @@ from .net import Http
 from .paths import backups_dir
 from .sources import ALL_SOURCES, RemoteAddon, Source
 from .state import ManagedAddon, StateStore
-from .toc import TocInfo, scan_addons_dir
+from .toc import TocInfo, pick_toc, scan_addons_dir
+from .versions import compare_versions, is_newer
+
+SOURCE_NAMES = {"tukui": "Tukui", "wowi": "WoWInterface", "github": "GitHub"}
 
 Progress = Callable[[str, float], None]   # (message, fraction 0..1 or -1 for unknown)
 
@@ -49,7 +52,7 @@ class InstalledRow:
     def source_label(self) -> str:
         if not self.managed:
             return "Unmanaged"
-        return {"tukui": "Tukui", "wowi": "WoWInterface", "github": "GitHub"}.get(self.managed.source, self.managed.source)
+        return SOURCE_NAMES.get(self.managed.source, self.managed.source)
 
 
 def _noop(msg: str, frac: float) -> None:
@@ -68,6 +71,11 @@ class Manager:
         }
         self.catalog = catalog or Catalog(self.sources, settings.settings.catalog_ttl_hours)
         self.update_errors: dict[str, str] = {}
+        # Filled by identify(): (addon name, folders, reason) for matches that were left out.
+        self.identify_skipped: list[tuple[str, list[str], str]] = []
+        # Filled by check_updates(): how many managed addons were checked, and how many
+        # installed addons aren't managed by Satchel (so weren't checked).
+        self.last_check: dict[str, int] = {}
 
     @property
     def settings(self):
@@ -109,6 +117,32 @@ class Manager:
         by_folder = self.catalog.by_folders()
         matches: list[tuple[list[str], RemoteAddon]] = []
         taken: set[str] = set()
+        self.identify_skipped = []
+        skipped_keys: set[str] = set()
+
+        def unusable(a: RemoteAddon, folders: list[str]) -> str:
+            """Why a match would be a bad idea, or "" if it's fine."""
+            if a.supports(inst.flavor) is False:
+                listed = ", ".join(a.game_versions[:3]) if a.game_versions else "older game versions"
+                when = f", last updated {time.strftime('%Y-%m-%d', time.localtime(a.updated))}" if a.updated else ""
+                return (f"{SOURCE_NAMES.get(a.source, a.source)}'s copy is outdated "
+                        f"({a.version or 'no version'}, made for {listed}{when})")
+            local = next((tocs[f].version for f in folders if f in tocs and tocs[f].version), "")
+            if a.version and local and compare_versions(a.version, local) == -1:
+                return (f"{SOURCE_NAMES.get(a.source, a.source)} has {a.version}, older than "
+                        f"the installed {local}")
+            return ""
+
+        def accept(folders: list[str], a: RemoteAddon) -> bool:
+            reason = unusable(a, folders)
+            taken.update(f.lower() for f in folders)   # either way, don't offer these folders again
+            if reason:
+                if a.key not in skipped_keys:
+                    skipped_keys.add(a.key)
+                    self.identify_skipped.append((a.name, folders, reason))
+                return False
+            matches.append((folders, a))
+            return True
 
         # 1) Explicit IDs in TOC files are the strongest signal.
         for low, folder in unmanaged.items():
@@ -117,8 +151,7 @@ class Manager:
                 cand = self.catalog.get(f"wowi:{toc.wowi_id}")
                 if cand and low not in taken:
                     fl = [unmanaged[f.lower()] for f in cand.folders if f.lower() in unmanaged] or [folder]
-                    taken.update(f.lower() for f in fl)
-                    matches.append((fl, cand))
+                    accept(fl, cand)
 
         # 2) Folder-set matching: the catalogue entry whose folders are all present and
         #    which covers the most unmanaged folders wins; ties go to compatibility then popularity.
@@ -136,13 +169,15 @@ class Manager:
                 continue
             compat = {True: 2, None: 1, False: 0}[a.supports(inst.flavor)]
             scored.append((len(cover), compat, a.downloads, a))
-        scored.sort(key=lambda t: (t[0], t[1], t[2]), reverse=True)
+        # Usable candidates first, so a current copy beats an outdated one for the same folders.
+        scored.sort(key=lambda t: (not unusable(t[3], [unmanaged[f.lower()] for f in t[3].folders
+                                                     if f.lower() in unmanaged]), t[0], t[1], t[2]),
+                    reverse=True)
         for _, _, _, a in scored:
             cover = [f.lower() for f in a.folders if f.lower() in unmanaged]
             if any(f in taken for f in cover):
                 continue
-            taken.update(cover)
-            matches.append(([unmanaged[f] for f in cover], a))
+            accept([unmanaged[f] for f in cover], a)
 
         # 3) GitHub's catalogue doesn't list folders, so fall back to a repo named exactly
         #    like a remaining folder (e.g. BigWigsMods/BigWigs ↔ BigWigs). The user confirms.
@@ -155,8 +190,7 @@ class Manager:
                         by_name[a.name.lower()] = a
             for low, folder in unmanaged.items():
                 if low not in taken and low in by_name:
-                    taken.add(low)
-                    matches.append(([folder], by_name[low]))
+                    accept([folder], by_name[low])
         return matches
 
     def adopt(self, inst: Installation, folders: list[str], addon: RemoteAddon) -> ManagedAddon:
@@ -167,11 +201,26 @@ class Manager:
                            folders=sorted(set(folders) | {f for f in addon.folders if f in tocs}),
                            author=addon.author, web_url=addon.web_url)
         self.state.put(inst.path, rec)
+        log.info("Now managing %s (%s %s) in %s", addon.name, addon.source, version, inst.flavor.label)
         return rec
+
+    def _installed_date(self, inst: Installation, rec: ManagedAddon) -> float:
+        """When the installed copy was published, or failing that when its files were written."""
+        if rec.remote_updated:
+            return rec.remote_updated
+        for folder in rec.folders:
+            toc = pick_toc(inst.addons_dir / folder, inst.flavor)
+            if toc:
+                try:
+                    return toc.stat().st_mtime
+                except OSError:
+                    pass
+        return 0.0
 
     # ------------------------------------------------------------------ updates
     def check_updates(self, inst: Installation) -> dict[str, RemoteAddon]:
-        """Return {managed key: newer RemoteAddon} for addons with a different remote version."""
+        """Return {managed key: RemoteAddon} for managed addons whose source has a newer version.
+        Older or equal versions are never offered."""
         managed = self.state.managed(inst.path)
         by_source: dict[str, list[str]] = {}
         for rec in managed.values():
@@ -188,9 +237,21 @@ class Manager:
                 continue
             for rid, remote in fresh.items():
                 rec = managed.get(f"{sid}:{rid}")
-                if rec and remote.version and remote.version.strip() != rec.version.strip():
+                if not rec:
+                    continue
+                if is_newer(remote.version, remote.updated, rec.version, self._installed_date(inst, rec)):
                     updates[rec.key] = remote
-        log.info("Update check for %s: %d update(s)", inst.flavor.label, len(updates))
+                elif remote.version and remote.version.strip() != rec.version.strip():
+                    log.info("Not offering %s %s: it isn't newer than the installed %s",
+                             rec.name, remote.version, rec.version)
+        unmanaged = count_addons([f for r in self.installed(inst) if not r.managed for f in r.folders])
+        self.last_check = {
+            "checked": sum(len(v) for v in by_source.values()),
+            "pinned": sum(1 for r in managed.values() if r.pinned),
+            "unmanaged": unmanaged,
+        }
+        log.info("Update check for %s: %d update(s), %d checked, %d not managed by Satchel",
+                 inst.flavor.label, len(updates), self.last_check["checked"], unmanaged)
         return updates
 
     def set_pinned(self, inst: Installation, key: str, pinned: bool) -> None:
@@ -403,6 +464,17 @@ class Manager:
 
 
 # ---------------------------------------------------------------------- helpers
+def count_addons(folders: list[str]) -> int:
+    """Count addons rather than folders: a folder named like another plus a suffix
+    (EnhanceQoLBags, DataStore_Mails, ElvUI_Options) belongs to that addon."""
+    names = sorted({f.lower() for f in folders}, key=len)
+    roots: list[str] = []
+    for n in names:
+        if not any(n.startswith(r) and len(r) >= 4 for r in roots):
+            roots.append(n)
+    return len(roots)
+
+
 def _rmtree(path: Path) -> None:
     def retry(func, p, _exc):
         os.chmod(p, stat.S_IWRITE)   # read-only files on Windows

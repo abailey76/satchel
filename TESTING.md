@@ -31,9 +31,10 @@ Spend as long as you like. Even one item is useful.
 1. **Finding your game.** Does Satchel find your WoW install on its own? Is each game version
    (Retail, Classic, Classic Era, Anniversary, WoW Forever) labelled correctly?
 2. **Your existing addons.** On Installed, click **Identify unmanaged**. Are the suggested matches
-   right? Anything matched to the wrong addon?
+   right? Anything matched to the wrong addon? Do the reasons under "Left unmanaged" make sense?
 3. **Updates.** Click **Check for updates**, then **Update all**. Start the game afterwards: do your
-   addons load, and are your settings intact?
+   addons load, and are your settings intact? If another manager (such as the CurseForge app) shows
+   updates that Satchel doesn't, check whether those addons say "Not managed, not checked".
 4. **Installing.** On Get addons, search for something you use and install it. Try one addon from
    each source (Tukui, WoWInterface, GitHub) if you can.
 5. **Undoing.** Try **Roll back** on an addon you updated, and **Remove** on one you don't need.

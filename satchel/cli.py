@@ -142,8 +142,15 @@ def main(argv: list[str] | None = None) -> int:
         elif args.cmd == "update":
             updates = mgr.check_updates(inst)
             managed = mgr.state.managed(inst.path)
+            c = mgr.last_check
+            for sid, err in mgr.update_errors.items():
+                print(f"Couldn't check {sid}: {err}", file=sys.stderr)
+            if c.get("unmanaged"):
+                print(f"{c['unmanaged']} addon(s) aren't managed by Satchel and weren't checked. "
+                      "Run 'satchel identify' to take over the ones it can find.")
             if not updates:
-                print("Everything is up to date.")
+                print(f"All {c.get('checked', 0)} managed addon(s) are up to date."
+                      if c.get("checked") else "No addons are managed by Satchel yet, so none were checked.")
                 return 0
             for key, r in updates.items():
                 print(f"{r.name}: {managed[key].version} → {r.version}")
@@ -163,6 +170,8 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"{', '.join(folders)} → {a.name} ({a.source})")
                 if args.adopt:
                     mgr.adopt(inst, folders, a)
+            for name, folders, reason in mgr.identify_skipped:
+                print(f"Left unmanaged: {name}: {reason}.")
         elif args.cmd == "backup":
             out = mgr.backup_wtf(inst)
             print(out or "No WTF folder to back up.")

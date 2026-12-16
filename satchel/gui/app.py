@@ -20,7 +20,7 @@ from ..errors import (build_report, log, log_dir, log_exception, new_issue_url, 
                       setup_logging)
 from ..flavors import Flavor
 from ..installs import Installation, detect_installations, installation_from_path
-from ..manager import InstalledRow, Manager
+from ..manager import InstalledRow, Manager, count_addons
 from ..net import ALLOWED_HOST_SUFFIXES
 from ..paths import app_data_dir, backups_dir
 from ..sources import RemoteAddon
@@ -335,6 +335,18 @@ class App(tk.Tk):
         ttk.Button(bar, text="Install from URL", style="Link.TButton",
                    command=self._install_url).pack(side="right", padx=(0, 18))
 
+        # Shown after an update check when some addons aren't managed (so weren't checked).
+        self.inst_notice = tk.Frame(tab, bg=T.BRASS_TINT)
+        self.inst_notice_text = tk.Label(self.inst_notice, bg=T.BRASS_TINT, fg=T.TEXT, font=self.fonts.body,
+                                         anchor="w", justify="left", padx=14, pady=8)
+        self.inst_notice_text.pack(side="left", fill="x", expand=True)
+        self.inst_notice.bind("<Configure>", lambda e: self.inst_notice_text.configure(
+            wraplength=max(200, e.width - 200)))
+        notice_link = tk.Label(self.inst_notice, text="Identify unmanaged", bg=T.BRASS_TINT, fg=T.VERDIGRIS,
+                               font=self.fonts.strong, cursor="hand2", padx=14)
+        notice_link.pack(side="right")
+        notice_link.bind("<Button-1>", lambda e: self._identify())
+
         self.inst_body = ttk.Frame(tab)
         self.inst_body.pack(fill="both", expand=True)
         self.inst_tree = self._tree(self.inst_body, [
@@ -384,6 +396,9 @@ class App(tk.Tk):
                 if r.managed.pinned:
                     status.append("Pinned")
                     tags.append("muted")
+            elif self.mgr.last_check:
+                status.append("Not managed, not checked")
+                tags.append("muted")
             if upd:
                 n_updates += 1
                 status.insert(0, "Update available")
@@ -400,8 +415,9 @@ class App(tk.Tk):
                 r.name, r.version, upd.version if upd else "", r.source_label, r.author, ", ".join(status)))
         self._zebra(tree)
         updates = len(self.updates)
+        total = n_managed + count_addons([f for r in self.rows if not r.managed for f in r.folders])
         self.inst_summary.configure(text=(
-            f"{len(self.rows)} addons, {n_managed} managed by Satchel"
+            f"{total} addon{'s' if total != 1 else ''}, {n_managed} managed by Satchel"
             + (f", {updates} with updates" if updates else "")))
         self.update_all_btn.configure(state="normal" if self.updates else "disabled",
                                       text=f"Update all ({updates})" if updates else "Update all")
@@ -453,9 +469,36 @@ class App(tk.Tk):
                 self.show_error("Some sources couldn't be checked for updates.", "\n".join(
                     f"{SOURCE_LABELS.get(k, k)}: {v}" for k, v in self.mgr.update_errors.items()))
             if not quiet:
-                self._set_status(f"{len(updates)} update{'s' if len(updates) != 1 else ''} available"
-                                 if updates else "Everything is up to date", 0)
+                self._set_status(self._update_summary(updates), 0)
+            self._show_unmanaged_notice()
         self.run_bg("Checking for updates…", lambda p: self.mgr.check_updates(inst), done)
+
+    def _update_summary(self, updates: dict) -> str:
+        """Say exactly what was checked, so "up to date" never covers addons Satchel didn't check."""
+        c = self.mgr.last_check
+        checked, pinned = c.get("checked", 0), c.get("pinned", 0)
+        plural = lambda n, word: f"{n} {word}{'s' if n != 1 else ''}"
+        if updates:
+            text = f"{plural(len(updates), 'update')} available"
+        elif checked:
+            text = f"All {plural(checked, 'managed addon')} are up to date" if checked > 1 \
+                else "Your 1 managed addon is up to date"
+        else:
+            text = "No addons are managed by Satchel yet, so none were checked"
+        if pinned:
+            text += f". {plural(pinned, 'pinned addon')} skipped"
+        return text
+
+    def _show_unmanaged_notice(self) -> None:
+        n = self.mgr.last_check.get("unmanaged", 0)
+        if n and self.inst:
+            self.inst_notice_text.configure(text=(
+                f"{n} addon{'s' if n != 1 else ''} {'aren' if n != 1 else 'isn'}'t managed by Satchel, "
+                f"so {'they weren' if n != 1 else 'it wasn'}'t checked for updates."))
+            if not self.inst_notice.winfo_manager():
+                self.inst_notice.pack(fill="x", pady=(0, 10), before=self.inst_body)
+        else:
+            self.inst_notice.pack_forget()
 
     def _apply_updates(self, updates: dict[str, RemoteAddon]) -> None:
         if not self.inst or not updates:
@@ -558,17 +601,19 @@ class App(tk.Tk):
             return self.mgr.identify(inst)
 
         def done(matches):
-            if not matches:
-                messagebox.showinfo(APP_NAME, "No unmanaged addons could be matched to Tukui, WoWInterface or GitHub.\n\n"
-                                    "Addons from other sites stay listed as “Unmanaged”; you can still remove them here.",
-                                    parent=self)
+            skipped = list(self.mgr.identify_skipped)
+            if not matches and not skipped:
+                messagebox.showinfo(APP_NAME, "None of the unmanaged addons were found on Tukui, WoWInterface "
+                                    "or GitHub.\n\nKeep updating them with the app you installed them with. "
+                                    "You can still remove them here.", parent=self)
                 return
-            IdentifyDialog(self, matches, lambda chosen: self._adopt(inst, chosen))
+            IdentifyDialog(self, matches, skipped, lambda chosen: self._adopt(inst, chosen))
         self.run_bg("Matching installed addons…", work, done)
 
     def _adopt(self, inst: Installation, chosen) -> None:
         for folders, addon in chosen:
             self.mgr.adopt(inst, folders, addon)
+        self.inst_notice.pack_forget()
         self._reload_installed()
         self._check_updates()
 
@@ -970,6 +1015,8 @@ class App(tk.Tk):
             return
         self.inst = self.installs[idx]
         self.inst_path.configure(text=str(self.inst.path))
+        self.mgr.last_check = {}          # results belong to the previous game
+        self.inst_notice.pack_forget()
         self._render_games()
         self._apply_flavor()
         self.store.settings.selected_installation = str(self.inst.path)
@@ -1098,38 +1145,82 @@ class App(tk.Tk):
         messagebox.showinfo(APP_NAME, f"Found {len(found)} installation(s); {len(added)} new.", parent=self)
 
 
-class IdentifyDialog(tk.Toplevel):
-    """Lets the user confirm which suggested matches to start managing."""
+def _folder_text(folders: list[str]) -> str:
+    if len(folders) <= 2:
+        return ", ".join(folders)
+    return f"{folders[0]} and {len(folders) - 1} more folders"
 
-    def __init__(self, parent: App, matches, on_ok) -> None:
-        super().__init__(parent)
-        self.title("Identify unmanaged addons")
-        self.geometry("760x420")
-        self.transient(parent)
-        ttk.Label(self, padding=10, wraplength=720, text=(
-            "These installed folders match addons on Tukui, WoWInterface or GitHub. Tick the ones Satchel should "
-            "manage. Files aren't changed now; the next update check will offer the latest version.")).pack(anchor="w")
-        frame = ttk.Frame(self, padding=(10, 0))
-        frame.pack(fill="both", expand=True)
-        canvas = tk.Canvas(frame, highlightthickness=0)
-        sb = ttk.Scrollbar(frame, orient="vertical", command=canvas.yview)
-        inner = ttk.Frame(canvas)
+
+class IdentifyDialog(tk.Toplevel):
+    """Lets the user confirm which suggested matches to start managing, and explains any
+    addons that were found but deliberately left out."""
+
+    def __init__(self, app: App, matches, skipped, on_ok) -> None:
+        super().__init__(app)
+        self.title(f"{APP_NAME}: identify unmanaged addons")
+        self.configure(background=T.PAGE)
+        self.transient(app)
+        self.geometry("760x520")
+        body = ttk.Frame(self, padding=(24, 20, 24, 8))
+        body.pack(fill="both", expand=True)
+        ttk.Label(body, text="Identify unmanaged addons", style="Title.TLabel").pack(anchor="w")
+        ttk.Label(body, style="Muted.TLabel", wraplength=700, justify="left", text=(
+            "Tick the addons Satchel should manage. Nothing is downloaded or changed now. The next "
+            "update check offers a newer version if the source has one.")).pack(anchor="w", pady=(2, 12))
+
+        border = tk.Frame(body, bg=T.LINE)
+        border.pack(fill="both", expand=True)
+        canvas = tk.Canvas(border, highlightthickness=0, background=T.SURFACE)
+        sb = ttk.Scrollbar(border, orient="vertical", command=canvas.yview)
+        inner = tk.Frame(canvas, bg=T.SURFACE)
         inner.bind("<Configure>", lambda e: canvas.configure(scrollregion=canvas.bbox("all")))
         canvas.create_window((0, 0), window=inner, anchor="nw")
         canvas.configure(yscrollcommand=sb.set)
-        canvas.pack(side="left", fill="both", expand=True)
-        sb.pack(side="right", fill="y")
+        sb.pack(side="right", fill="y", padx=(0, 1), pady=1)
+        canvas.pack(side="left", fill="both", expand=True, padx=(1, 0), pady=1)
+
         self.vars = []
+        if matches:
+            tk.Label(inner, text="Found", bg=T.SURFACE, fg=T.MUTED, font=app.fonts.small,
+                     anchor="w").pack(fill="x", padx=14, pady=(12, 2))
         for folders, addon in matches:
             v = tk.BooleanVar(value=True)
             self.vars.append((v, folders, addon))
+            row = tk.Frame(inner, bg=T.SURFACE)
+            row.pack(fill="x", padx=14, pady=3)
+            tk.Checkbutton(row, variable=v, bg=T.SURFACE, activebackground=T.SURFACE,
+                           highlightthickness=0, bd=0).pack(side="left", anchor="n")
+            text = tk.Frame(row, bg=T.SURFACE)
+            text.pack(side="left", fill="x", expand=True, padx=(6, 0))
             src = SOURCE_LABELS.get(addon.source, addon.source)
-            ttk.Checkbutton(inner, variable=v, text=f"{addon.name}  ({src})  ←  {', '.join(folders)}").pack(
-                anchor="w", pady=1)
-        btns = ttk.Frame(self, padding=10)
+            version = f", latest {addon.version}" if addon.version else ""
+            tk.Label(text, text=addon.name, bg=T.SURFACE, fg=T.TEXT, font=app.fonts.strong,
+                     anchor="w").pack(fill="x")
+            tk.Label(text, text=f"From {src}{version}. Installed as {_folder_text(folders)}.",
+                     bg=T.SURFACE, fg=T.MUTED, font=app.fonts.small, anchor="w").pack(fill="x")
+
+        if skipped:
+            tk.Label(inner, text="Left unmanaged", bg=T.SURFACE, fg=T.MUTED, font=app.fonts.small,
+                     anchor="w").pack(fill="x", padx=14, pady=(16, 2))
+            for name, folders, reason in skipped:
+                row = tk.Frame(inner, bg=T.SURFACE)
+                row.pack(fill="x", padx=14, pady=3)
+                tk.Label(row, text=name, bg=T.SURFACE, fg=T.TEXT, font=app.fonts.strong,
+                         anchor="w").pack(fill="x")
+                tk.Label(row, text=f"{reason}. Keep updating it with the app you installed it with.",
+                         bg=T.SURFACE, fg=T.MUTED, font=app.fonts.small, anchor="w", justify="left",
+                         wraplength=640).pack(fill="x")
+
+        btns = ttk.Frame(self, padding=(24, 8, 24, 20))
         btns.pack(fill="x")
-        ttk.Button(btns, text="Manage selected", command=lambda: self._ok(on_ok)).pack(side="right")
-        ttk.Button(btns, text="Cancel", command=self.destroy).pack(side="right", padx=6)
+        if matches:
+            ttk.Button(btns, text="Manage selected", style="Accent.TButton",
+                       command=lambda: self._ok(on_ok)).pack(side="right")
+            ttk.Button(btns, text="Cancel", command=self.destroy).pack(side="right", padx=(0, 8))
+        else:
+            ttk.Button(btns, text="Close", style="Accent.TButton", command=self.destroy).pack(side="right")
+        self.bind("<Escape>", lambda e: self.destroy())
+        center_over(self, app)
 
     def _ok(self, on_ok) -> None:
         chosen = [(f, a) for v, f, a in self.vars if v.get()]

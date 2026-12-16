@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.9.2 (test build)
+
+### Fixed
+- **Never offers an older version as an update.** Satchel used to treat any different version as
+  an update, so an addon matched to an out-of-date copy on a source (for example RareScanner,
+  whose WoWInterface page hasn't changed since 2022) could have been "updated" to that old copy.
+  Versions are now compared properly, with release dates as the tie-breaker.
+- **Identify unmanaged no longer suggests outdated matches.** A source's copy that doesn't support
+  the current game version, or is older than what's installed, is left out, and the dialog
+  explains why ("Left unmanaged"). Usable matches are preferred when several fit.
+- **Update checks say what they actually checked.** "Everything is up to date" became, for
+  example, "All 12 managed addons are up to date". When some addons aren't managed by Satchel, a
+  notice says they weren't checked and links to Identify unmanaged, and those rows show
+  "Not managed, not checked".
+- Addons with several folders (Enhance QoL has 20) are counted as one addon in these messages.
+
+### Changed
+- The Identify unmanaged dialog matches the rest of the app's design and lists long folder sets
+  briefly ("EnhanceQoL and 19 more folders").
+- `satchel update` and `satchel identify` on the command line report the same things.
+
 ## 0.9.1 (test build)
 
 ### Fixed

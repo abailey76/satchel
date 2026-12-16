@@ -19,9 +19,14 @@ Then read [TESTING.md](TESTING.md) for how to open it and what to try.
   missing dependencies and missing folders.
 - **Identify unmanaged addons.** Matches addons you installed by hand, or with another manager, to
   Tukui, WoWInterface or GitHub, using folder names, the `X-WoWI-ID` field in TOC files and GitHub
-  repos named like the folder. You confirm each match; nothing is reinstalled.
-- **Updates.** Check, update all, or update only the ones you pick. **Pin** an addon to keep it on
-  its current version.
+  repos named like the folder. You confirm each match; nothing is reinstalled. Matches whose source
+  copy is outdated, or older than what you have, are left out, with the reason shown.
+- **Updates.** Check, update all, or update only the ones you pick. Only newer versions are offered,
+  never older ones. **Pin** an addon to keep it on its current version.
+- **Only managed addons are checked.** Satchel checks addons it installed or took over with
+  Identify unmanaged. Others show "Not managed, not checked", and a notice after each update check
+  says how many there are. If you also use another addon manager, let only one of them manage
+  each addon.
 - **Roll back.** The replaced copy of an addon is kept, so a bad update can be undone in one click.
 - **WTF backups.** Your settings, keybinds and macros are backed up before every update, and
   whenever you like. Restoring renames the current folder instead of deleting it.
@@ -173,7 +178,11 @@ WoWInterface or GitHub, so a lot of popular addons are still available.
   one. Satchel warns before installing from WoWInterface into a Classic install.
 - **No dependency information.** None of the sources publish it. Satchel warns when a required
   dependency is missing but doesn't install it for you.
-- **Update detection compares version strings.** Any difference counts as an update.
+- **Some addons are only on CurseForge.** RareScanner, for example, hasn't been updated on
+  WoWInterface since 2022 and isn't on GitHub. Satchel leaves addons like this unmanaged, so keep
+  updating them with the app you installed them with.
+- **How newer is decided.** Satchel compares the numbers in version strings (13.30.2 is newer than
+  13.30.0). When the numbers match or can't be read, release dates decide.
 - **No self-update.** Download new releases yourself, which keeps any phone-home code out of the app.
 - **API formats were checked against the live services on 2026-12-13.** Samples of the real
   responses are in `tests/fixtures`, so a change to a source's API shows up as a failing test.
