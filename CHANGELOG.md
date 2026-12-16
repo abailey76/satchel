@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.9.3 (test build)
+
+### Fixed
+- **Identify unmanaged could pick a years-old upload over a current copy.** WoWInterface entries
+  that list no game versions and haven't been updated in a year are now treated as outdated, the
+  same as in search. For example, AlreadyKnown now matches its current GitHub copy instead of a
+  2012 WoWInterface upload.
+- **A rejected match no longer blocks a better one.** When one source only has an outdated copy,
+  the other sources are still tried for the same folders.
+- **Different numbering schemes can't look like an update.** A "higher" version number published
+  well before the installed copy (for example 121210 against 359) isn't offered.
+- **The Identify unmanaged list now scrolls with the trackpad or mouse wheel,** and the dialog is
+  taller, so addons further down are easy to reach.
+
+### Changed
+- Identify unmanaged now accounts for every addon, in three sections: **Can be managed**,
+  **Only outdated copies found** (with the reason, under the addon's installed name), and
+  **Not on Tukui, WoWInterface or GitHub**. `satchel identify` prints the same.
+
 ## 0.9.2 (test build)
 
 ### Fixed

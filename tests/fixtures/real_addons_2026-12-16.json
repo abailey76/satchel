@@ -1,0 +1,294 @@
+{
+"!BugGrabber": {
+"title": "BugGrabber",
+"version": "v12.1.4"
+},
+"AddonFactory": {
+"title": "AddonFactory by Thaoky",
+"version": "2026.10.14"
+},
+"AlreadyKnown": {
+"title": "Already Known"
+},
+"Altoholic": {
+"title": "Altoholic by Thaoky",
+"version": "12.1.007"
+},
+"Altoholic_Achievements": {
+"title": "Altoholic_Achievements",
+"version": "12.1.007"
+},
+"Altoholic_Agenda": {
+"title": "Altoholic_Agenda",
+"version": "12.1.007"
+},
+"Altoholic_Characters": {
+"title": "Altoholic_Characters",
+"version": "12.1.007"
+},
+"Altoholic_Grids": {
+"title": "Altoholic_Grids",
+"version": "12.1.007"
+},
+"Altoholic_Guild": {
+"title": "Altoholic_Guild",
+"version": "12.1.007"
+},
+"Altoholic_Options": {
+"title": "Altoholic_Options",
+"version": "12.1.007"
+},
+"Altoholic_Search": {
+"title": "Altoholic_Search",
+"version": "12.1.007"
+},
+"Altoholic_Summary": {
+"title": "Altoholic_Summary",
+"version": "12.1.007"
+},
+"Auctionator": {
+"title": "Auctionator",
+"version": "359"
+},
+"BugSack": {
+"title": "BugSack",
+"version": "v12.1.13",
+"wowi": "5995"
+},
+"DataStore": {
+"title": "DataStore by Thaoky",
+"version": "2026.10.14"
+},
+"DataStore_Achievements": {
+"title": "DataStore_Achievements",
+"version": "2026.10.14"
+},
+"DataStore_Agenda": {
+"title": "DataStore_Agenda",
+"version": "2026.10.14"
+},
+"DataStore_Auctions": {
+"title": "DataStore_Auctions",
+"version": "2026.10.14"
+},
+"DataStore_Characters": {
+"title": "DataStore_Characters",
+"version": "2026.10.14"
+},
+"DataStore_Containers": {
+"title": "DataStore_Containers",
+"version": "2026.10.14"
+},
+"DataStore_Crafts": {
+"title": "DataStore_Crafts",
+"version": "2026.10.14"
+},
+"DataStore_Currencies": {
+"title": "DataStore_Currencies",
+"version": "2026.10.14"
+},
+"DataStore_Garrisons": {
+"title": "DataStore_Garrisons",
+"version": "2026.10.14"
+},
+"DataStore_Inventory": {
+"title": "DataStore_Inventory",
+"version": "2026.10.14"
+},
+"DataStore_Mails": {
+"title": "DataStore_Mails",
+"version": "2026.10.14"
+},
+"DataStore_Pets": {
+"title": "DataStore_Pets",
+"version": "2026.10.14"
+},
+"DataStore_Quests": {
+"title": "DataStore_Quests",
+"version": "2026.10.14"
+},
+"DataStore_Reputations": {
+"title": "DataStore_Reputations",
+"version": "2026.10.14"
+},
+"DataStore_Spells": {
+"title": "DataStore_Spells",
+"version": "2026.10.14"
+},
+"DataStore_Stats": {
+"title": "DataStore_Stats",
+"version": "2026.10.14"
+},
+"DataStore_Talents": {
+"title": "DataStore_Talents",
+"version": "2026.10.14"
+},
+"ElvUI": {
+"title": "ElvUI Mists [AllowLoadGameType mists]",
+"version": "v16.04"
+},
+"ElvUI_Libraries": {
+"title": "ElvUI Libraries",
+"version": "v16.04"
+},
+"ElvUI_Options": {
+"title": "ElvUI Options",
+"version": "v16.04"
+},
+"EnhanceQoL": {
+"title": "Enhance QoL Core",
+"version": "13.30.2",
+"wowi": "26888"
+},
+"EnhanceQoLBags": {
+"title": "Enhance QoL Bags",
+"version": "13.30.2"
+},
+"EnhanceQoLChatSocial": {
+"title": "Enhance QoL Chat & Social",
+"version": "13.30.2"
+},
+"EnhanceQoLClassBuffReminder": {
+"title": "Enhance QoL Class Buff Reminder",
+"version": "13.30.2"
+},
+"EnhanceQoLCooldownPanels": {
+"title": "Enhance QoL Cooldown Panels",
+"version": "13.30.2"
+},
+"EnhanceQoLCooldownPulse": {
+"title": "Enhance QoL Cooldown Pulse",
+"version": "13.30.2"
+},
+"EnhanceQoLDamageMeter": {
+"title": "Enhance QoL Damage Meter",
+"version": "13.30.2"
+},
+"EnhanceQoLDungeonRaid": {
+"title": "Enhance QoL Dungeon & Raid",
+"version": "13.30.2"
+},
+"EnhanceQoLItems": {
+"title": "Enhance QoL Items",
+"version": "13.30.2"
+},
+"EnhanceQoLMover": {
+"title": "Enhance QoL Mover",
+"version": "13.30.2"
+},
+"EnhanceQoLObjectiveTracker": {
+"title": "Enhance QoL Objective Tracker",
+"version": "13.30.2"
+},
+"EnhanceQoLQuickActions": {
+"title": "Enhance QoL QuickActions",
+"version": "13.30.2"
+},
+"EnhanceQoLResourceBars": {
+"title": "Enhance QoL Resource Bars",
+"version": "13.30.2"
+},
+"EnhanceQoLSharedMedia": {
+"title": "Enhance QoL Shared Media",
+"version": "13.30.2"
+},
+"EnhanceQoLSkinner": {
+"title": "Enhance QoL Skinner",
+"version": "13.30.2"
+},
+"EnhanceQoLSound": {
+"title": "Enhance QoL Sound",
+"version": "13.30.2"
+},
+"EnhanceQoLTeleportCompendium": {
+"title": "Enhance QoL Teleport Compendium",
+"version": "13.30.2"
+},
+"EnhanceQoLTooltip": {
+"title": "Enhance QoL Tooltip",
+"version": "13.30.2"
+},
+"EnhanceQoLUnitFrames": {
+"title": "Enhance QoL Unit Frames",
+"version": "13.30.2"
+},
+"EnhanceQoLVendor": {
+"title": "Enhance QoL Vendor",
+"version": "13.30.2"
+},
+"GatherMate2": {
+"title": "GatherMate2",
+"version": "1.52.8",
+"wowi": "21293"
+},
+"GatherMate2Storage_Dragonflight": {
+"title": "GatherMate2: Storage for Dragonflight",
+"version": "1.52.8"
+},
+"GatherMate2Storage_Midnight": {
+"title": "GatherMate2: Storage for Midnight",
+"version": "1.52.8"
+},
+"GatherMate2Storage_TheWarWithin": {
+"title": "GatherMate2: Storage for The War Within",
+"version": "1.52.8"
+},
+"GatherMate2_Data": {
+"title": "GatherMate2Data",
+"version": "v43.0"
+},
+"Leatrix_Plus": {
+"title": "Leatrix Plus",
+"version": "12.1.25"
+},
+"MogIt": {
+"title": "MogIt",
+"version": "v4.1.7"
+},
+"Pawn": {
+"title": "Pawn",
+"version": "2.14.12"
+},
+"Plumber": {
+"title": "Plumber",
+"version": "1.9.7 h"
+},
+"Postal": {
+"title": "Postal",
+"version": "v4.3.5"
+},
+"RareScanner": {
+"title": "RareScanner",
+"version": "12.1.7.2"
+},
+"SexyReputation": {
+"title": "Sexy Reputation",
+"version": "20261206",
+"wowi": "23129"
+},
+"TipTac": {
+"title": "TipTac",
+"version": "26.11.11"
+},
+"TipTacItemRef": {
+"title": "TipTacItemRef",
+"version": "26.11.11"
+},
+"TipTacOptions": {
+"title": "TipTacOptions",
+"version": "26.11.11"
+},
+"TipTacTalents": {
+"title": "TipTacTalents",
+"version": "26.11.11"
+},
+"TomTom": {
+"title": "TomTom",
+"version": "v4.5.0-release",
+"wowi": "7032"
+},
+"ZerethMortisPuzzleHelper": {
+"title": "Zereth Mortis Puzzle Helper",
+"version": "1.6.28"
+}
+}

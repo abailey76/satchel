@@ -171,7 +171,9 @@ def main(argv: list[str] | None = None) -> int:
                 if args.adopt:
                     mgr.adopt(inst, folders, a)
             for name, folders, reason in mgr.identify_skipped:
-                print(f"Left unmanaged: {name}: {reason}.")
+                print(f"Only outdated copies: {name}: {reason}.")
+            if mgr.identify_unfound:
+                print("Not on Tukui, WoWInterface or GitHub: " + ", ".join(mgr.identify_unfound))
         elif args.cmd == "backup":
             out = mgr.backup_wtf(inst)
             print(out or "No WTF folder to back up.")

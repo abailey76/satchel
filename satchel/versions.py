@@ -43,6 +43,10 @@ def is_newer(remote_version: str, remote_date: float, local_version: str, local_
         return False
     cmp = compare_versions(rv, lv)
     if cmp is not None and cmp != 0:
+        if cmp > 0 and remote_date and local_date and remote_date < local_date - 30 * 86400:
+            # A "higher" number published well before the installed copy usually means the two
+            # use different numbering (e.g. a date like 121210 against 359). Don't offer it.
+            return False
         return cmp > 0
     # Same numbers but different text (e.g. "1.2" vs "1.2-hotfix"), or no numbers at all:
     # let the dates decide, with an hour's slack for clocks and upload delays.

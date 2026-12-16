@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "satchel-wow"
-version = "0.9.2"
+version = "0.9.3"
 description = "A private, ad-free World of Warcraft addon manager (Tukui + WoWInterface)"
 readme = "README.md"
 license = { text = "MIT" }

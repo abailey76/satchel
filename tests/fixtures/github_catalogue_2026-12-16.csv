@@ -1,0 +1,6 @@
+id,name,full_name,url,description,last_updated,flavors,curse_id,wago_id,wowi_id,has_release_json,last_seen
+139490391,AlreadyKnown,ahakola/AlreadyKnown,https://github.com/ahakola/AlreadyKnown,WoW-addon // Puts green tint on already known scrolls/pets/other learnable items on vendors.,2026-08-12T15:51:08+00:00,"bcc,classic,mainline,mists,titan",,,,True,2026-09-18T09:21:06.271227+00:00
+64665886,BigWigs,BigWigsMods/BigWigs,https://github.com/BigWigsMods/BigWigs,Modular and lightweight approach to providing you with the tools you need to beat any boss encounter.,2026-12-11T07:25:55+00:00,"bcc,cata,classic,forever,mainline,mists,titan,wrath",2382,5NRegwG3,5086,True,2026-12-12T13:48:13.747031+00:00
+322628243,GatherMate2_Data,Nevcairiel/GatherMate2_Data,https://github.com/Nevcairiel/GatherMate2_Data,,2026-03-25T08:54:00+00:00,mainline,26737,,,True,2026-09-18T09:20:16.840959+00:00
+1154015989,postal-community-edition,paradosi/postal-community-edition,https://github.com/paradosi/postal-community-edition,Enhanced mailbox tools for World of Warcraft.,2026-11-09T21:05:40+00:00,"bcc,cata,classic,forever,mainline,mists,wrath",,4N2kl06L,,True,2026-12-12T13:48:31.338467+00:00
+393668641,MogIt,WoW-MogIt/MogIt,https://github.com/WoW-MogIt/MogIt,World of Warcraft transmogrification assistant,2026-04-25T10:27:58+00:00,mainline,30961,,,True,2026-12-12T13:45:18.828390+00:00

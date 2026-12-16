@@ -73,6 +73,8 @@ class Manager:
         self.update_errors: dict[str, str] = {}
         # Filled by identify(): (addon name, folders, reason) for matches that were left out.
         self.identify_skipped: list[tuple[str, list[str], str]] = []
+        # Filled by identify(): unmanaged addons none of the sources have.
+        self.identify_unfound: list[str] = []
         # Filled by check_updates(): how many managed addons were checked, and how many
         # installed addons aren't managed by Satchel (so weren't checked).
         self.last_check: dict[str, int] = {}
@@ -109,48 +111,64 @@ class Manager:
 
     # ----------------------------------------------------------- identification
     def identify(self, inst: Installation) -> list[tuple[list[str], RemoteAddon]]:
-        """Suggest catalogue matches for unmanaged folders. Returns (folders, addon) pairs."""
+        """Suggest catalogue matches for unmanaged folders. Returns (folders, addon) pairs.
+
+        Also fills self.identify_skipped with addons found only in unusable copies (with the
+        reason), and self.identify_unfound with addons none of the sources have.
+        """
         tocs = scan_addons_dir(inst.addons_dir, inst.flavor)
         managed_folders = {f.lower() for r in self.state.managed(inst.path).values() for f in r.folders}
         unmanaged = {k.lower(): k for k in tocs if k.lower() not in managed_folders}
         present = {k.lower() for k in tocs}
         by_folder = self.catalog.by_folders()
         matches: list[tuple[list[str], RemoteAddon]] = []
-        taken: set[str] = set()
-        self.identify_skipped = []
-        skipped_keys: set[str] = set()
+        taken: set[str] = set()                 # folders with an accepted match
+        skipped: list[tuple[str, list[str], str]] = []
+        skipped_folders: set[str] = set()
+        year_ago = time.time() - 365 * 86400
 
         def unusable(a: RemoteAddon, folders: list[str]) -> str:
             """Why a match would be a bad idea, or "" if it's fine."""
+            src = SOURCE_NAMES.get(a.source, a.source)
+            when = f", last updated {time.strftime('%Y-%m-%d', time.localtime(a.updated))}" if a.updated else ""
             if a.supports(inst.flavor) is False:
                 listed = ", ".join(a.game_versions[:3]) if a.game_versions else "older game versions"
-                when = f", last updated {time.strftime('%Y-%m-%d', time.localtime(a.updated))}" if a.updated else ""
-                return (f"{SOURCE_NAMES.get(a.source, a.source)}'s copy is outdated "
-                        f"({a.version or 'no version'}, made for {listed}{when})")
+                return f"{src}'s copy is outdated ({a.version or 'no version'}, made for {listed}{when})"
+            # No game versions listed: only the date shows whether it's still maintained.
+            if not a.game_versions and a.updated and a.updated < year_ago:
+                return (f"{src}'s copy is outdated ({a.version or 'no version'}{when}, "
+                        "with no supported game versions listed)")
             local = next((tocs[f].version for f in folders if f in tocs and tocs[f].version), "")
             if a.version and local and compare_versions(a.version, local) == -1:
-                return (f"{SOURCE_NAMES.get(a.source, a.source)} has {a.version}, older than "
-                        f"the installed {local}")
+                return f"{src} has {a.version}, older than the installed {local}"
             return ""
 
         def accept(folders: list[str], a: RemoteAddon) -> bool:
             reason = unusable(a, folders)
-            taken.update(f.lower() for f in folders)   # either way, don't offer these folders again
             if reason:
-                if a.key not in skipped_keys:
-                    skipped_keys.add(a.key)
-                    self.identify_skipped.append((a.name, folders, reason))
+                # Remember why, but leave the folders open so a better source can still match.
+                low = {f.lower() for f in folders}
+                if low - skipped_folders:
+                    main = _main_folder(folders, a.name)
+                    name = tocs[main].title if main in tocs else main
+                    squash = lambda t: "".join(c for c in t.lower() if c.isalnum())
+                    if squash(a.name) not in (squash(name), squash(main)):
+                        reason = f"Only found as \u201c{a.name}\u201d. {reason}"
+                    skipped.append((name, folders, reason))
+                    skipped_folders.update(low)
                 return False
             matches.append((folders, a))
+            taken.update(f.lower() for f in folders)
             return True
 
         # 1) Explicit IDs in TOC files are the strongest signal.
         for low, folder in unmanaged.items():
             toc = tocs[folder]
-            if toc.wowi_id and "wowi" in self.sources:
+            if toc.wowi_id and "wowi" in self.sources and low not in taken:
                 cand = self.catalog.get(f"wowi:{toc.wowi_id}")
-                if cand and low not in taken:
-                    fl = [unmanaged[f.lower()] for f in cand.folders if f.lower() in unmanaged] or [folder]
+                if cand:
+                    fl = [unmanaged[f.lower()] for f in cand.folders
+                          if f.lower() in unmanaged and f.lower() not in taken] or [folder]
                     accept(fl, cand)
 
         # 2) Folder-set matching: the catalogue entry whose folders are all present and
@@ -168,12 +186,11 @@ class Manager:
             if not cover:
                 continue
             compat = {True: 2, None: 1, False: 0}[a.supports(inst.flavor)]
-            scored.append((len(cover), compat, a.downloads, a))
+            usable = not unusable(a, [unmanaged[f] for f in cover])
+            scored.append((usable, len(cover), compat, a.downloads, a))
         # Usable candidates first, so a current copy beats an outdated one for the same folders.
-        scored.sort(key=lambda t: (not unusable(t[3], [unmanaged[f.lower()] for f in t[3].folders
-                                                     if f.lower() in unmanaged]), t[0], t[1], t[2]),
-                    reverse=True)
-        for _, _, _, a in scored:
+        scored.sort(key=lambda t: t[:4], reverse=True)
+        for *_, a in scored:
             cover = [f.lower() for f in a.folders if f.lower() in unmanaged]
             if any(f in taken for f in cover):
                 continue
@@ -191,6 +208,11 @@ class Manager:
             for low, folder in unmanaged.items():
                 if low not in taken and low in by_name:
                     accept([folder], by_name[low])
+
+        # Drop "left unmanaged" notes for folders that a better source matched after all.
+        self.identify_skipped = [(n, f, r) for n, f, r in skipped if not {x.lower() for x in f} & taken]
+        accounted = taken | {x.lower() for _, f, _ in self.identify_skipped for x in f}
+        self.identify_unfound = addon_roots([f for low, f in unmanaged.items() if low not in accounted])
         return matches
 
     def adopt(self, inst: Installation, folders: list[str], addon: RemoteAddon) -> ManagedAddon:
@@ -464,15 +486,29 @@ class Manager:
 
 
 # ---------------------------------------------------------------------- helpers
-def count_addons(folders: list[str]) -> int:
-    """Count addons rather than folders: a folder named like another plus a suffix
-    (EnhanceQoLBags, DataStore_Mails, ElvUI_Options) belongs to that addon."""
-    names = sorted({f.lower() for f in folders}, key=len)
+def addon_roots(folders: list[str]) -> list[str]:
+    """Group folders into addons: a folder named like another plus a suffix (EnhanceQoLBags,
+    DataStore_Mails, ElvUI_Options) belongs to that addon. Returns the main folder names."""
     roots: list[str] = []
-    for n in names:
-        if not any(n.startswith(r) and len(r) >= 4 for r in roots):
-            roots.append(n)
-    return len(roots)
+    for f in sorted(set(folders), key=lambda x: (len(x), x.lower())):
+        if not any(f.lower().startswith(r.lower()) and len(r) >= 4 for r in roots):
+            roots.append(f)
+    return sorted(roots, key=str.lower)
+
+
+def _main_folder(folders: list[str], name: str) -> str:
+    """The folder that stands for the whole addon: the one named like it, or else the one
+    most other folders are named after (Altoholic for Altoholic_*, not AddonFactory)."""
+    squashed = "".join(c for c in name.lower() if c.isalnum())
+    for f in folders:
+        if "".join(c for c in f.lower() if c.isalnum()) == squashed:
+            return f
+    return max(folders, key=lambda f: (sum(1 for g in folders if g.lower().startswith(f.lower())),
+                                       -len(f)))
+
+
+def count_addons(folders: list[str]) -> int:
+    return len(addon_roots(folders))
 
 
 def _rmtree(path: Path) -> None:

@@ -602,12 +602,13 @@ class App(tk.Tk):
 
         def done(matches):
             skipped = list(self.mgr.identify_skipped)
-            if not matches and not skipped:
+            unfound = list(self.mgr.identify_unfound)
+            if not matches and not skipped and not unfound:
                 messagebox.showinfo(APP_NAME, "None of the unmanaged addons were found on Tukui, WoWInterface "
                                     "or GitHub.\n\nKeep updating them with the app you installed them with. "
                                     "You can still remove them here.", parent=self)
                 return
-            IdentifyDialog(self, matches, skipped, lambda chosen: self._adopt(inst, chosen))
+            IdentifyDialog(self, matches, skipped, unfound, lambda chosen: self._adopt(inst, chosen))
         self.run_bg("Matching installed addons…", work, done)
 
     def _adopt(self, inst: Installation, chosen) -> None:
@@ -1155,12 +1156,13 @@ class IdentifyDialog(tk.Toplevel):
     """Lets the user confirm which suggested matches to start managing, and explains any
     addons that were found but deliberately left out."""
 
-    def __init__(self, app: App, matches, skipped, on_ok) -> None:
+    def __init__(self, app: App, matches, skipped, unfound, on_ok) -> None:
         super().__init__(app)
         self.title(f"{APP_NAME}: identify unmanaged addons")
         self.configure(background=T.PAGE)
         self.transient(app)
-        self.geometry("760x520")
+        self.geometry(f"780x{min(680, max(520, app.winfo_height() - 40))}")
+        self.minsize(640, 420)
         body = ttk.Frame(self, padding=(24, 20, 24, 8))
         body.pack(fill="both", expand=True)
         ttk.Label(body, text="Identify unmanaged addons", style="Title.TLabel").pack(anchor="w")
@@ -1178,11 +1180,16 @@ class IdentifyDialog(tk.Toplevel):
         canvas.configure(yscrollcommand=sb.set)
         sb.pack(side="right", fill="y", padx=(0, 1), pady=1)
         canvas.pack(side="left", fill="both", expand=True, padx=(1, 0), pady=1)
+        canvas.bind("<Configure>", lambda e: canvas.itemconfigure("all", width=e.width))
+        enable_wheel_scrolling(self, canvas)
 
         self.vars = []
         if matches:
-            tk.Label(inner, text="Found", bg=T.SURFACE, fg=T.MUTED, font=app.fonts.small,
-                     anchor="w").pack(fill="x", padx=14, pady=(12, 2))
+            tk.Label(inner, text="Can be managed", bg=T.SURFACE, fg=T.TEXT, font=app.fonts.section,
+                     anchor="w").pack(fill="x", padx=14, pady=(12, 0))
+            tk.Label(inner, text="Found with an up-to-date copy. Untick any you'd rather keep "
+                                 "managing elsewhere.", bg=T.SURFACE, fg=T.MUTED, font=app.fonts.small,
+                     anchor="w").pack(fill="x", padx=14, pady=(0, 4))
         for folders, addon in matches:
             v = tk.BooleanVar(value=True)
             self.vars.append((v, folders, addon))
@@ -1199,17 +1206,30 @@ class IdentifyDialog(tk.Toplevel):
             tk.Label(text, text=f"From {src}{version}. Installed as {_folder_text(folders)}.",
                      bg=T.SURFACE, fg=T.MUTED, font=app.fonts.small, anchor="w").pack(fill="x")
 
+        def section(title: str, note: str) -> None:
+            tk.Label(inner, text=title, bg=T.SURFACE, fg=T.TEXT, font=app.fonts.section,
+                     anchor="w").pack(fill="x", padx=14, pady=(18, 0))
+            tk.Label(inner, text=note, bg=T.SURFACE, fg=T.MUTED, font=app.fonts.small, anchor="w",
+                     justify="left", wraplength=640).pack(fill="x", padx=14, pady=(0, 4))
+
         if skipped:
-            tk.Label(inner, text="Left unmanaged", bg=T.SURFACE, fg=T.MUTED, font=app.fonts.small,
-                     anchor="w").pack(fill="x", padx=14, pady=(16, 2))
+            section("Only outdated copies found",
+                    "These can't be managed: Tukui, WoWInterface and GitHub only have old copies, so "
+                    "Satchel could never update them. Keep updating them with the app you installed "
+                    "them with, such as CurseForge.")
             for name, folders, reason in skipped:
                 row = tk.Frame(inner, bg=T.SURFACE)
                 row.pack(fill="x", padx=14, pady=3)
                 tk.Label(row, text=name, bg=T.SURFACE, fg=T.TEXT, font=app.fonts.strong,
                          anchor="w").pack(fill="x")
-                tk.Label(row, text=f"{reason}. Keep updating it with the app you installed it with.",
-                         bg=T.SURFACE, fg=T.MUTED, font=app.fonts.small, anchor="w", justify="left",
-                         wraplength=640).pack(fill="x")
+                tk.Label(row, text=f"{reason}.", bg=T.SURFACE, fg=T.MUTED, font=app.fonts.small,
+                         anchor="w", justify="left", wraplength=640).pack(fill="x")
+        if unfound:
+            section("Not on Tukui, WoWInterface or GitHub",
+                    "Satchel can't manage these either. If one is on GitHub under a different name, "
+                    "use Install from URL with its GitHub address.")
+            tk.Label(inner, text=", ".join(unfound), bg=T.SURFACE, fg=T.TEXT, font=app.fonts.body,
+                     anchor="w", justify="left", wraplength=640).pack(fill="x", padx=14, pady=(2, 12))
 
         btns = ttk.Frame(self, padding=(24, 8, 24, 20))
         btns.pack(fill="x")
@@ -1226,6 +1246,33 @@ class IdentifyDialog(tk.Toplevel):
         chosen = [(f, a) for v, f, a in self.vars if v.get()]
         self.destroy()
         on_ok(chosen)
+
+
+def enable_wheel_scrolling(win: tk.Toplevel, canvas: tk.Canvas) -> None:
+    """Scroll a canvas with the trackpad or mouse wheel while the pointer is over the dialog.
+    macOS sends small deltas, Windows multiples of 120, Linux Button-4/5 events."""
+    def on_wheel(event) -> None:
+        if event.num == 4 or event.delta > 0:
+            step = -1 if sys.platform != "win32" else -max(1, abs(event.delta) // 120)
+        else:
+            step = 1 if sys.platform != "win32" else max(1, abs(event.delta) // 120)
+        if sys.platform == "darwin" and event.delta:
+            step = -event.delta
+        canvas.yview_scroll(step, "units")
+
+    def bind(_e=None) -> None:
+        win.bind_all("<MouseWheel>", on_wheel)
+        win.bind_all("<Button-4>", on_wheel)
+        win.bind_all("<Button-5>", on_wheel)
+
+    def unbind(_e=None) -> None:
+        for seq in ("<MouseWheel>", "<Button-4>", "<Button-5>"):
+            win.unbind_all(seq)
+
+    win.bind("<Enter>", bind)
+    win.bind("<Leave>", unbind)
+    win.bind("<Destroy>", unbind, add="+")
+    bind()
 
 
 def center_over(win: tk.Toplevel, parent: tk.Misc) -> None:

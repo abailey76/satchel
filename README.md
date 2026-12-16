@@ -19,8 +19,9 @@ Then read [TESTING.md](TESTING.md) for how to open it and what to try.
   missing dependencies and missing folders.
 - **Identify unmanaged addons.** Matches addons you installed by hand, or with another manager, to
   Tukui, WoWInterface or GitHub, using folder names, the `X-WoWI-ID` field in TOC files and GitHub
-  repos named like the folder. You confirm each match; nothing is reinstalled. Matches whose source
-  copy is outdated, or older than what you have, are left out, with the reason shown.
+  repos named like the folder. You confirm each match; nothing is reinstalled. The dialog accounts
+  for every addon: ones it can manage, ones where the sources only have outdated copies (with the
+  reason), and ones none of the sources have.
 - **Updates.** Check, update all, or update only the ones you pick. Only newer versions are offered,
   never older ones. **Pin** an addon to keep it on its current version.
 - **Only managed addons are checked.** Satchel checks addons it installed or took over with
